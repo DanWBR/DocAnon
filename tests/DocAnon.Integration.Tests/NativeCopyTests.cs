@@ -157,6 +157,30 @@ public class NativeCopyTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task NumberWithoutUnitIsScaledInTheCopyAndComesBack()
+    {
+        string path = Path.Combine(fx.Folder, "resumo.txt");
+        const string source = "A vazão de carga é 51.300 kg/h.\nNa simulação, a corrente de carga tem vazão 51300.\n";
+        await File.WriteAllTextAsync(path, source);
+        var doc = await fx.Engine.ExtractAsync(path);
+        var session = Session.CreateNew("orfaos");
+        var spans = await fx.Engine.DetectAsync(doc, null, session: session);
+        var pkg = fx.Engine.Export(doc, spans, session, null);
+        Assert.Empty(pkg.TextLeaks);
+        Assert.Empty(pkg.NativeLeaks);
+        Assert.DoesNotContain("51300", pkg.Anonymized.Text);
+        string copy = System.Text.Encoding.UTF8.GetString(pkg.NativeCopy!);
+        Assert.DoesNotContain("51300", copy);
+        Assert.DoesNotContain("51.300", copy);
+
+        string copyPath = Path.Combine(fx.Folder, "resumo.anon.txt");
+        await File.WriteAllBytesAsync(copyPath, pkg.NativeCopy!);
+        string restored = Path.Combine(fx.Folder, "resumo.restaurado.txt");
+        await FileReidentifier.RestoreAsync(copyPath, restored, session.Registry, session.Factors);
+        Assert.Equal(source, await File.ReadAllTextAsync(restored));
+    }
+
+    [Fact]
     public async Task ValueInsideALongerNumberSplitAcrossRunsStays()
     {
         string path = Path.Combine(fx.Folder, "runs-tag.docx");

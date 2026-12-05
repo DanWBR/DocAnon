@@ -94,6 +94,9 @@ internal sealed class TextMap
                 q.Action = SpanAction.Scale;
                 spans.Add(q);
             }
+            // The numbers without a unit that the review scaled are scaled here too.
+            foreach (var o in OrphanNumbers.Find(ctx, spans, c.Registry))
+                if (keys.Contains(QuantityKey(o.Text))) spans.Add(o);
         }
         var result = Anonymizer.Apply(text, spans, c.Registry, c.Factors);
         Apply(result.Replacements.Select(r => (r.SourceStart, r.SourceLength, r.Replacement)));

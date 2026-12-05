@@ -110,6 +110,26 @@ public static class Reidentifier
                 restored += answer[last.End..q.End];
                 edits.Add((q.Start, q.Length, restored, RestoreKind.Quantity));
             }
+
+            // Numbers that were scaled without a unit come back when the answer repeats them.
+            var bare = registry.BareScaled().ToList();
+            if (bare.Count > 0)
+            {
+                foreach (var n in QuantityDetector.Numbers(answer, ctx.CommaIsDecimal))
+                {
+                    if (edits.Any(e => e.Start < n.End && n.Start < e.Start + e.Length)) continue;
+                    string? original = registry.OriginalOfBareScaled(answer.Substring(n.Start, n.Length));
+                    if (original is null)
+                    {
+                        // The answer may write the number with other separators ("2.040" for "2040").
+                        var same = bare
+                            .Where(b => NumberText.TryParse(b.Scaled, ctx.CommaIsDecimal, out double v, out _) && v == n.Value)
+                            .Select(b => b.Original).Distinct().ToList();
+                        if (same.Count == 1) original = same[0];
+                    }
+                    if (original is not null) edits.Add((n.Start, n.Length, original, RestoreKind.Quantity));
+                }
+            }
         }
 
         edits.Sort((a, b) => a.Start.CompareTo(b.Start));

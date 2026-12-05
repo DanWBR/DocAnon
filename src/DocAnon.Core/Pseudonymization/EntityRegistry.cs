@@ -53,9 +53,38 @@ public sealed partial class EntityRegistry
 
     private static string ScaledKey(ScaleDimension d, string scaledText) => $"{d.Ext},{d.Money}|{scaledText}";
 
-    public void RecordScaled(ScaleDimension d, string scaledText, string originalText)
+    // Numbers scaled without a unit share the dictionary under this prefix, so they are saved with it.
+    private const string BarePrefix = "*|";
+
+    public void RecordScaled(ScaleDimension d, string scaledText, string originalText) => Record(ScaledKey(d, scaledText), originalText);
+
+    /// <summary>Records a number that was scaled without a unit, so the same number in the answer comes back.</summary>
+    public void RecordBareScaled(string scaledText, string originalText) => Record(BarePrefix + scaledText, originalText);
+
+    public string? OriginalOfBareScaled(string scaledText) => ScaledNumbers.GetValueOrDefault(BarePrefix + scaledText);
+
+    /// <summary>The numbers scaled without a unit, as scaled text and original text.</summary>
+    public IEnumerable<(string Scaled, string Original)> BareScaled()
     {
-        string k = ScaledKey(d, scaledText);
+        foreach (var kv in ScaledNumbers)
+            if (kv.Value is not null && kv.Key.StartsWith(BarePrefix, StringComparison.Ordinal)) yield return (kv.Key[BarePrefix.Length..], kv.Value);
+    }
+
+    /// <summary>The original text of every number scaled with a unit, with the dimension that scaled it.</summary>
+    public IEnumerable<(ScaleDimension Dimension, string Original)> ScaledOriginals()
+    {
+        foreach (var kv in ScaledNumbers)
+        {
+            if (kv.Value is null || kv.Key.StartsWith(BarePrefix, StringComparison.Ordinal)) continue;
+            int bar = kv.Key.IndexOf('|');
+            string[] exps = bar < 0 ? [] : kv.Key[..bar].Split(',');
+            if (exps.Length == 2 && int.TryParse(exps[0], out int ext) && int.TryParse(exps[1], out int money))
+                yield return (new ScaleDimension(ext, money), kv.Value);
+        }
+    }
+
+    private void Record(string k, string originalText)
+    {
         if (!ScaledNumbers.TryGetValue(k, out var existing)) ScaledNumbers[k] = originalText;
         // "891" and "891,0" are the same number, so the key stays usable and keeps the first text.
         else if (existing is not null && existing != originalText && WithoutTrailingZeros(existing) != WithoutTrailingZeros(originalText)) ScaledNumbers[k] = null;

@@ -34,6 +34,16 @@ public sealed partial class QuantityDetector : IDetector
     [GeneratedRegex(@"^(?:[  ]?de)?[  ]?(?<u>[^\s,;:()\[\]{}|]+)")]
     private static partial Regex UnitCandidateRx();
 
+    /// <summary>Every number of the text, with or without a unit.</summary>
+    internal static IEnumerable<NumberToken> Numbers(string text, bool commaIsDecimal)
+    {
+        foreach (Match m in NumberRx().Matches(text))
+        {
+            var g = m.Groups["n"];
+            if (NumberText.TryParse(g.Value, commaIsDecimal, out double v, out var style)) yield return new NumberToken(g.Index, g.Length, v, style);
+        }
+    }
+
     public IEnumerable<DetectedSpan> Detect(DetectionContext context)
     {
         var spans = new List<DetectedSpan>();

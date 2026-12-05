@@ -1,5 +1,6 @@
 using DocAnon.Core.Model;
 using DocAnon.Core.Profiles;
+using DocAnon.Core.Pseudonymization;
 using DocAnon.Core.Quantities;
 using DocAnon.Core.Text;
 
@@ -31,13 +32,25 @@ public sealed class DetectionPipeline
         .Add(new QuantityDetector())
         .Add(new FirstNameDetector());
 
+    /// <summary>The session's registry, when there is one. Its scaled numbers are searched without a unit too.</summary>
+    public EntityRegistry? SessionRegistry { get; set; }
+
     public IReadOnlyList<IDetector> Detectors => _detectors;
     public IReadOnlyList<IAsyncDetector> AsyncDetectors => _asyncDetectors;
 
     public List<DetectedSpan> Run(DetectionContext ctx)
     {
         var all = _detectors.SelectMany(d => d.Detect(ctx)).ToList();
-        return Propagate(ctx, Resolve(all, ctx.Profile));
+        return Propagate(ctx, WithOrphanNumbers(ctx, Resolve(all, ctx.Profile)));
+    }
+
+    private List<DetectedSpan> WithOrphanNumbers(DetectionContext ctx, List<DetectedSpan> spans)
+    {
+        var orphans = OrphanNumbers.Find(ctx, spans, SessionRegistry);
+        if (orphans.Count == 0) return spans;
+        spans.AddRange(orphans);
+        spans.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return spans;
     }
 
     /// <summary>
@@ -133,7 +146,7 @@ public sealed class DetectionPipeline
             var p = progress is null ? null : new Progress<double>(f => progress.Report((d.Id, f)));
             all.AddRange(await d.DetectAsync(ctx, p, ct).ConfigureAwait(false));
         }
-        return Propagate(ctx, Resolve(all, ctx.Profile));
+        return Propagate(ctx, WithOrphanNumbers(ctx, Resolve(all, ctx.Profile)));
     }
 
     private static int Priority(DetectedSpan s) => s.Detector switch

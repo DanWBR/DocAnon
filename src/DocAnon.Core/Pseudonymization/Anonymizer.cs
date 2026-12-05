@@ -42,7 +42,12 @@ public static class Anonymizer
             var type = s.Type == EntityType.QUANTIDADE && s.Action == SpanAction.Pseudonymize ? EntityType.VALOR : s.Type;
             if (s.Action == SpanAction.Scale && s.Quantity is { Dimension.IsScalable: true } q)
             {
-                replacement = factors.ScaleSpanText(text, s.Start, q, onScaled: (n, t) => registry.RecordScaled(q.Dimension, t, text.Substring(n.Start, n.Length)));
+                replacement = factors.ScaleSpanText(text, s.Start, q, onScaled: (n, t) =>
+                {
+                    string original = text.Substring(n.Start, n.Length);
+                    if (q.Bare) registry.RecordBareScaled(t, original);
+                    else registry.RecordScaled(q.Dimension, t, original);
+                });
                 // The unit text after the last number stays as it is.
                 var last = q.Numbers.MaxBy(n => n.End)!;
                 replacement += text[last.End..s.End];

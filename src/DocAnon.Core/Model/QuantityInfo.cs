@@ -46,4 +46,5 @@ public sealed record QuantityInfo(
     string Unit,
     ScaleDimension Dimension,
     QuantityKind Kind,
-    bool UnitFromColumnHeader = false);
+    bool UnitFromColumnHeader = false,
+    bool Bare = false);

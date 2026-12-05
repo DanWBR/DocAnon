@@ -50,7 +50,19 @@ O DocAnon entende números em português e em inglês, e decide o separador deci
 - faixas como `80-120 t/d` e `80 a 120 t/d` têm os dois números escalados;
 - valores monetários como `R$ 12,5 milhões`, `US$ 3,4 MM`, `MMUS$ 12` e `450 USD/t` são reconhecidos com a moeda antes ou depois do número.
 
-Um número só é escalado quando a unidade vem logo depois dele e está na mesma linha. Números sem unidade, como cotas de desenho, ficam como estão.
+Um número só é escalado quando a unidade vem logo depois dele e está na mesma linha. Números sem unidade, como cotas de desenho, ficam como estão, com a exceção descrita a seguir.
+
+### Números sem unidade que repetem um valor escalado
+
+Se o texto diz "1.200 kg/h" e, em outro ponto, repete "1200" sem unidade, escalar só o primeiro entregaria o fator: bastaria dividir um pelo outro. Por isso o DocAnon também escala o número sem unidade quando ele tem o mesmo valor de um número que está sendo escalado no documento ou que já foi escalado na sessão. Esses números aparecem na revisão com a observação "sem unidade" e podem ser desmarcados.
+
+Para evitar coincidências, a regra só vale para números com três algarismos significativos ou mais. Ela não vale para anos (1900 a 2100), para números seguidos de `%`, `/`, `:` ou `-` e um dígito, nem para números precedidos de "item", "pág.", "nº", "rev.", "fig." ou "tabela". Se o mesmo valor foi escalado com duas dimensões diferentes (uma vazão e um custo, por exemplo), o número sem unidade não é escalado.
+
+Numa tabela sem unidade no cabeçalho, a coluna ou a linha inteira é escalada quando dois valores diferentes dela repetem valores escalados da mesma dimensão, para que a tabela não fique escalada pela metade. Uma coincidência isolada numa tabela não é escalada.
+
+A checagem de vazamento aponta todo número sem unidade que continua igual ao valor original de um número escalado, com o motivo "o par revela o fator de escala". Isso inclui os casos que a regra acima deixou de fora e os que você desmarcou.
+
+Na volta, o DocAnon restaura esses números quando a resposta da IA os repete, mesmo sem unidade.
 
 ## Tabelas
 

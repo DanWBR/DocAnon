@@ -147,6 +147,7 @@ public sealed class Engine : IDisposable
     public DetectionPipeline BuildPipeline(bool useNer = true, bool useExtra = true, Session? session = null)
     {
         var p = DetectionPipeline.CreateDefault();
+        p.SessionRegistry = session?.Registry;
         if (session is not null) p.Add(new SessionTermsDetector(session.Registry));
         if (useNer && Ner is not null) p.Add(Ner);
         if (useExtra) foreach (var d in ExtraDetectors) p.Add(d);
@@ -172,7 +173,8 @@ public sealed class Engine : IDisposable
         {
             SourceName = doc.FileName,
             Anonymized = result,
-            TextLeaks = LeakChecker.Check(result.Text, session.Registry, profile),
+            TextLeaks = LeakChecker.Check(result.Text, session.Registry, profile,
+                scaled: result.Replacements.Where(r => r.Action == SpanAction.Scale).Select(r => (r.OutputStart, r.OutputLength))),
         };
         if (!images) return pkg;
 

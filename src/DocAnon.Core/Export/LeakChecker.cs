@@ -3,6 +3,7 @@ using DocAnon.Core.Detection;
 using DocAnon.Core.Model;
 using DocAnon.Core.Profiles;
 using DocAnon.Core.Pseudonymization;
+using DocAnon.Core.Quantities;
 using DocAnon.Core.Text;
 
 namespace DocAnon.Core.Export;
@@ -18,7 +19,8 @@ public static partial class LeakChecker
     [GeneratedRegex(@"\[[A-Z_]+_\d+\]")]
     private static partial Regex MarkerRx();
 
-    public static List<LeakFinding> Check(string output, EntityRegistry registry, CompanyProfile? profile = null, IEnumerable<IDetector>? extraDetectors = null)
+    public static List<LeakFinding> Check(string output, EntityRegistry registry, CompanyProfile? profile = null, IEnumerable<IDetector>? extraDetectors = null,
+        IEnumerable<(int Start, int Length)>? scaled = null)
     {
         var findings = new List<LeakFinding>();
         string folded = TextFold.FoldPreservingLength(output);
@@ -78,6 +80,14 @@ public static partial class LeakChecker
                 if (InsideMarker(s.Start, s.End)) continue;
                 findings.Add(new LeakFinding(s.Start, s.Length, s.Text, $"o detector {s.Detector} ainda encontra {EntityTypeInfo.Label(s.Type)}", s.Type));
             }
+        }
+
+        // A number that the session scaled and that still shows its original value somewhere gives
+        // the factor away. The regions in "scaled" are results of the scaling, so they are not originals.
+        foreach (var n in OrphanNumbers.StillOriginal(ctx, registry, scaled))
+        {
+            if (InsideMarker(n.Start, n.End)) continue;
+            findings.Add(new LeakFinding(n.Start, n.Length, output.Substring(n.Start, n.Length), "número sem unidade igual ao valor original de um número escalado; o par revela o fator de escala", EntityType.QUANTIDADE));
         }
 
         return findings
