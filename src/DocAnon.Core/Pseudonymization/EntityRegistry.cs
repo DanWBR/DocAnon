@@ -27,6 +27,10 @@ public sealed partial class EntityRegistry
     private readonly Dictionary<string, EntityRecord> _byKey = new(StringComparer.Ordinal);
     private readonly Dictionary<EntityType, int> _counters = [];
 
+    // Folded text to record, for the types that name things. The same text keeps one marker
+    // even when a detector gives it another type ("Braskem" as EMPRESA and as LOCAL).
+    private readonly Dictionary<string, EntityRecord> _byText = new(StringComparer.Ordinal);
+
     public IReadOnlyList<EntityRecord> Records => _records;
 
     /// <summary>
@@ -92,7 +96,10 @@ public sealed partial class EntityRegistry
         _records.FirstOrDefault(r => r.Type == type && r.Number == number);
 
     public EntityRecord? FindByText(EntityType type, string text) =>
-        _byKey.GetValueOrDefault(NormalizeKey(type, text));
+        _byKey.GetValueOrDefault(NormalizeKey(type, text)) ?? FindOtherType(type, text);
+
+    private EntityRecord? FindOtherType(EntityType type, string text) =>
+        EntityTypeInfo.IsNamed(type) ? _byText.GetValueOrDefault(TextFold.Key(text)) : null;
 
     /// <summary>Returns the marker for the text, creating a new entity when no match exists.</summary>
     public EntityRecord GetOrCreate(EntityType type, string text)
@@ -102,6 +109,12 @@ public sealed partial class EntityRegistry
         {
             AddVariant(rec, text, key);
             return rec;
+        }
+
+        if (FindOtherType(type, text) is { } other)
+        {
+            AddVariant(other, text, key);
+            return other;
         }
 
         var linked = type == EntityType.PESSOA ? LinkPerson(key) : IsOrgFamily(type) ? LinkOrganization(key) : null;
@@ -125,31 +138,39 @@ public sealed partial class EntityRegistry
         if (!rec.Variants.Contains(t, StringComparer.Ordinal)) rec.Variants.Add(t);
         if (t.Length > rec.Canonical.Length) rec.Canonical = t;
         _byKey[key] = rec;
+        if (EntityTypeInfo.IsNamed(rec.Type)) _byText.TryAdd(TextFold.Key(t), rec);
     }
 
     // "João Silva" and "Sr. Silva" point to "João Carlos Silva" when exactly one person matches.
+    // The name must fit every variant of that person, so "Maria Silva" does not join a record
+    // that already holds "João Silva" through the shared "Silva".
     private EntityRecord? LinkPerson(string key)
     {
         var tokens = key[(key.IndexOf(':') + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !NameParticles.Contains(t)).ToList();
         if (tokens.Count == 0) return null;
-        var candidates = new HashSet<EntityRecord>();
+        EntityRecord? found = null;
         foreach (var r in _records.Where(r => r.Type == EntityType.PESSOA))
         {
-            foreach (var v in r.Variants)
-            {
-                var vt = NameTokens(TextFold.Key(v)).Where(t => !NameParticles.Contains(t)).ToList();
-                if (vt.Count == 0) continue;
-                bool subset = tokens.All(vt.Contains) || vt.All(tokens.Contains);
-                bool sameSurname = vt[^1] == tokens[^1];
-                bool singleFirst = tokens.Count == 1 && vt[0] == tokens[0];
-                if (subset && (sameSurname || singleFirst))
-                {
-                    candidates.Add(r);
-                    break;
-                }
-            }
+            var variants = r.Variants
+                .Select(v => NameTokens(TextFold.Key(v)).Where(t => !NameParticles.Contains(t)).ToList())
+                .Where(vt => vt.Count > 0)
+                .ToList();
+            if (variants.Count == 0 || !variants.All(vt => SamePerson(tokens, vt))) continue;
+            if (found is not null) return null;
+            found = r;
         }
-        return candidates.Count == 1 ? candidates.First() : null;
+        return found;
+    }
+
+    /// <summary>
+    /// One name must be contained in the other, and they must share the surname, unless the
+    /// shorter one is a single first name ("João" and "João Silva").
+    /// </summary>
+    private static bool SamePerson(List<string> a, List<string> b)
+    {
+        var (small, large) = a.Count <= b.Count ? (a, b) : (b, a);
+        if (!small.All(large.Contains)) return false;
+        return small[^1] == large[^1] || small.Count == 1 && small[0] == large[0];
     }
 
     // "Petroquímica Exemplo" links to "Petroquímica Exemplo do Sul" only when the match is unique.
@@ -176,6 +197,7 @@ public sealed partial class EntityRegistry
         if (ReferenceEquals(into, from)) return;
         foreach (var v in from.Variants) AddVariant(into, v, NormalizeKey(from.Type, v));
         foreach (var kv in _byKey.Where(kv => ReferenceEquals(kv.Value, from)).ToList()) _byKey[kv.Key] = into;
+        foreach (var kv in _byText.Where(kv => ReferenceEquals(kv.Value, from)).ToList()) _byText[kv.Key] = into;
         _records.Remove(from);
     }
 
@@ -185,6 +207,7 @@ public sealed partial class EntityRegistry
         rec.Variants.Remove(variant);
         string key = NormalizeKey(rec.Type, variant);
         _byKey.Remove(key);
+        if (_byText.TryGetValue(TextFold.Key(variant), out var owner) && ReferenceEquals(owner, rec)) _byText.Remove(TextFold.Key(variant));
         if (rec.Canonical == variant) rec.Canonical = rec.Variants.OrderByDescending(v => v.Length).FirstOrDefault() ?? "";
         int n = _counters.GetValueOrDefault(rec.Type) + 1;
         _counters[rec.Type] = n;
@@ -200,7 +223,11 @@ public sealed partial class EntityRegistry
         {
             _records.Add(r);
             _counters[r.Type] = Math.Max(_counters.GetValueOrDefault(r.Type), r.Number);
-            foreach (var v in r.Variants) _byKey[NormalizeKey(r.Type, v)] = r;
+            foreach (var v in r.Variants)
+            {
+                _byKey[NormalizeKey(r.Type, v)] = r;
+                if (EntityTypeInfo.IsNamed(r.Type)) _byText.TryAdd(TextFold.Key(v), r);
+            }
         }
     }
 }

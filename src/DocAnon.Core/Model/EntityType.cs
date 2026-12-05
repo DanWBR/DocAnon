@@ -76,6 +76,14 @@ public static class EntityTypeInfo
         or EntityType.CARTAO or EntityType.CONTA_BANCARIA or EntityType.PROCESSO or EntityType.SSN
         or EntityType.IBAN or EntityType.PLACA or EntityType.PASSAPORTE;
 
+    /// <summary>
+    /// Types that name a person, an organization, a place or a thing. A detector may give the same
+    /// text two of these types, so they share one marker per text.
+    /// </summary>
+    public static bool IsNamed(EntityType t) => t is EntityType.PESSOA or EntityType.ENDERECO or EntityType.EMPRESA
+        or EntityType.CLIENTE or EntityType.FORNECEDOR or EntityType.PLANTA or EntityType.LOCAL or EntityType.PROJETO
+        or EntityType.CONTRATO or EntityType.PRODUTO or EntityType.CATALISADOR or EntityType.PERSONALIZADO;
+
     public static string Label(EntityType t) => t switch
     {
         EntityType.PESSOA => "Pessoa",

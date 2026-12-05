@@ -24,6 +24,14 @@ public static class Anonymizer
     public static AnonymizationResult Apply(string text, IEnumerable<DetectedSpan> spans, EntityRegistry registry, ScaleFactors factors)
     {
         var active = DetectionPipeline.Resolve(spans.Where(s => s.Include && s.Action != SpanAction.Keep));
+        // People and organizations go to the registry from the longest name to the shortest, so
+        // "Silva" links to "João Silva" in the same way wherever each one comes first in the text.
+        var names = active
+            .Where(s => s.Action == SpanAction.Pseudonymize && s.Type is EntityType.PESSOA or EntityType.EMPRESA or EntityType.CLIENTE or EntityType.FORNECEDOR)
+            .OrderByDescending(s => s.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length)
+            .ThenBy(s => s.Start);
+        foreach (var s in names) registry.GetOrCreate(s.Type, s.Text);
+
         var sb = new StringBuilder(text.Length);
         var applied = new List<AppliedReplacement>();
         int cursor = 0;

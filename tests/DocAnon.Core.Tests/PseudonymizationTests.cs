@@ -81,6 +81,110 @@ public class PseudonymizationTests
         Assert.Same(c, reg.FindByText(EntityType.PESSOA, "Cadu"));
     }
 
+    [Fact]
+    public void SharedSurnameDoesNotMergeTwoPeople()
+    {
+        var reg = new EntityRegistry();
+        var silva = reg.GetOrCreate(EntityType.PESSOA, "Silva");
+        var joao = reg.GetOrCreate(EntityType.PESSOA, "João Silva");
+        var maria = reg.GetOrCreate(EntityType.PESSOA, "Maria Silva");
+        Assert.Same(silva, joao);
+        Assert.NotSame(joao, maria);
+        Assert.Equal("João Silva", joao.Canonical);
+        Assert.Equal("Maria Silva", maria.Canonical);
+    }
+
+    [Fact]
+    public void FirstNameLinksToTheFullNameInEitherOrder()
+    {
+        var reg = new EntityRegistry();
+        var first = reg.GetOrCreate(EntityType.PESSOA, "João");
+        Assert.Same(first, reg.GetOrCreate(EntityType.PESSOA, "João Silva"));
+        Assert.NotSame(first, reg.GetOrCreate(EntityType.PESSOA, "João Pereira"));
+
+        reg = new EntityRegistry();
+        var full = reg.GetOrCreate(EntityType.PESSOA, "João Silva");
+        Assert.Same(full, reg.GetOrCreate(EntityType.PESSOA, "João"));
+    }
+
+    [Fact]
+    public void SameTextKeepsOneMarkerAcrossTypes()
+    {
+        var reg = new EntityRegistry();
+        var company = reg.GetOrCreate(EntityType.EMPRESA, "Braskem");
+        Assert.Same(company, reg.GetOrCreate(EntityType.LOCAL, "BRASKEM"));
+        Assert.Same(company, reg.FindByText(EntityType.PLANTA, "Braskem"));
+        Assert.Single(reg.Records);
+
+        // Identifiers and unit codes do not share markers with names.
+        Assert.NotSame(reg.GetOrCreate(EntityType.UNIDADE, "2100"), reg.GetOrCreate(EntityType.CONTRATO, "2100"));
+
+        var loaded = new EntityRegistry();
+        loaded.Load(reg.Records);
+        Assert.Same(loaded.FindByText(EntityType.EMPRESA, "Braskem"), loaded.GetOrCreate(EntityType.LOCAL, "Braskem"));
+    }
+
+    private static DetectedSpan Ner(string text, string find, EntityType type, int nth = 0, double score = 0.9)
+    {
+        int i = -1;
+        for (int k = 0; k <= nth; k++) i = text.IndexOf(find, i + 1, StringComparison.Ordinal);
+        return new DetectedSpan(i, find.Length, type, find, "ner", score);
+    }
+
+    [Fact]
+    public void SpansWithTheSameTextGetOneType()
+    {
+        const string text = "A Braskem opera em Camaçari. O contrato com a Braskem foi assinado na Braskem.";
+        var spans = new List<DetectedSpan>
+        {
+            Ner(text, "Braskem", EntityType.LOCAL, 0, 0.95),
+            Ner(text, "Braskem", EntityType.EMPRESA, 1),
+            Ner(text, "Braskem", EntityType.EMPRESA, 2),
+            Ner(text, "Camaçari", EntityType.LOCAL),
+        };
+        var resolved = DetectionPipeline.Propagate(new DetectionContext(text), DetectionPipeline.Resolve(spans));
+        Assert.All(resolved.Where(s => s.Text == "Braskem"), s => Assert.Equal(EntityType.EMPRESA, s.Type));
+        string output = Anonymizer.Apply(text, resolved, new EntityRegistry(), ScaleFactors.Identity).Text;
+        Assert.Equal("A [EMPRESA_1] opera em [LOCAL_1]. O contrato com a [EMPRESA_1] foi assinado na [EMPRESA_1].", output);
+    }
+
+    [Fact]
+    public void ManualTypeWinsOverTheMajority()
+    {
+        const string text = "Braskem, Braskem e Braskem.";
+        var spans = new List<DetectedSpan>
+        {
+            Ner(text, "Braskem", EntityType.LOCAL, 0),
+            Ner(text, "Braskem", EntityType.LOCAL, 1),
+            new(text.LastIndexOf("Braskem", StringComparison.Ordinal), 7, EntityType.CLIENTE, "Braskem", "manual"),
+        };
+        DetectionPipeline.UnifyTypes(spans);
+        Assert.All(spans, s => Assert.Equal(EntityType.CLIENTE, s.Type));
+    }
+
+    [Fact]
+    public void ShortNameBeforeTheFullNamesDoesNotChangeTheLinks()
+    {
+        const string before = "Silva aprovou. João Silva e Maria Silva revisaram.";
+        const string after = "João Silva e Maria Silva revisaram. Silva aprovou.";
+        foreach (string text in new[] { before, after })
+        {
+            int lone = text.IndexOf("Silva aprovou", StringComparison.Ordinal);
+            var spans = new List<DetectedSpan>
+            {
+                Ner(text, "João Silva", EntityType.PESSOA),
+                Ner(text, "Maria Silva", EntityType.PESSOA),
+                new(lone, 5, EntityType.PESSOA, "Silva", "ner", 0.9),
+            };
+            var reg = new EntityRegistry();
+            Anonymizer.Apply(text, spans, reg, ScaleFactors.Identity);
+            Assert.Equal(3, reg.Records.Count);
+            Assert.Equal("João Silva", reg.FindByText(EntityType.PESSOA, "João Silva")!.Canonical);
+            Assert.Equal("Maria Silva", reg.FindByText(EntityType.PESSOA, "Maria Silva")!.Canonical);
+            Assert.Equal("Silva", reg.FindByText(EntityType.PESSOA, "Silva")!.Canonical);
+        }
+    }
+
     private const string Doc = """
         Contrato entre Petroquímica Exemplo S.A. e João Carlos da Silva, CPF 529.982.247-25.
         A unidade U-2100 produz 1.200 t/d a 350 °C, com receita de R$ 45 milhões por ano.

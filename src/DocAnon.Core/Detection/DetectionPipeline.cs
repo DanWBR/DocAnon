@@ -46,6 +46,7 @@ public sealed class DetectionPipeline
     /// </summary>
     public static List<DetectedSpan> Propagate(DetectionContext ctx, List<DetectedSpan> spans)
     {
+        UnifyTypes(spans);
         var extra = new List<DetectedSpan>();
         var removed = new HashSet<DetectedSpan>();
         var seeds = spans
@@ -79,6 +80,32 @@ public sealed class DetectionPipeline
         }
         if (extra.Count == 0) return spans;
         return Resolve(spans.Where(s => !removed.Contains(s)).Concat(extra), ctx.Profile);
+    }
+
+    /// <summary>
+    /// Gives one type to every span with the same text, so "Braskem" does not become an EMPRESA
+    /// marker in one sentence and a LOCAL marker in another. The type comes from the checked spans
+    /// of the strongest detector, then from the type that appears most often, then from the score.
+    /// </summary>
+    public static void UnifyTypes(IReadOnlyList<DetectedSpan> spans)
+    {
+        var groups = spans
+            .Where(s => s.Action == SpanAction.Pseudonymize && EntityTypeInfo.IsNamed(s.Type))
+            .GroupBy(s => TextFold.Key(s.Text));
+        foreach (var g in groups)
+        {
+            var members = g.ToList();
+            if (members.All(s => s.Type == members[0].Type)) continue;
+            var voters = members.Any(s => s.Include) ? members.Where(s => s.Include).ToList() : members;
+            var type = voters
+                .GroupBy(s => s.Type)
+                .OrderBy(t => t.Min(Priority))
+                .ThenByDescending(t => t.Count())
+                .ThenByDescending(t => t.Max(s => s.Score))
+                .ThenBy(t => t.Min(s => s.Start))
+                .First().Key;
+            foreach (var s in members) s.Type = type;
+        }
     }
 
     public async Task<List<DetectedSpan>> RunAsync(DetectionContext ctx, IProgress<(string Stage, double Fraction)>? progress = null, CancellationToken ct = default)
