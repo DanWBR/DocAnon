@@ -87,6 +87,15 @@ docanon reidentify --sessao cliente-x --entrada resposta.txt --arquivo-saida res
 docanon render desenho.pdf --png pagina1.png     # para recortar o logotipo da empresa
 ```
 
+Para deixar uma IA trabalhar numa pasta inteira, anonimize a pasta, aponte a IA para a pasta anonimizada e, no fim, restaure só o que ela criou ou modificou:
+
+```powershell
+docanon anonymize-folder .\projeto --sessao cliente-x --perfil perfil.json     # grava .\projeto-anon
+docanon reidentify-folder .\projeto-anon --sessao cliente-x                    # grava .\projeto-anon-restaurado
+```
+
+No aplicativo, o mesmo fluxo fica na aba **5. Pasta**.
+
 Sem `--senha`, o cofre usa a proteção do usuário do Windows. A opção `--llm gemma4:latest` liga as sugestões e a auditoria do Ollama local, e `--llm-visao` liga a conferência das imagens por um modelo de visão.
 
 O perfil em JSON para a linha de comando tem este formato (o arquivo fica em texto puro; no aplicativo, o perfil é salvo cifrado):

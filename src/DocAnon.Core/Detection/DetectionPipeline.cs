@@ -44,6 +44,18 @@ public sealed class DetectionPipeline
         return Propagate(ctx, WithOrphanNumbers(ctx, Resolve(all, ctx.Profile)));
     }
 
+    /// <summary>
+    /// Checks spans that were detected earlier against what the session knows now: the names and
+    /// the scaled numbers that came from documents read afterwards.
+    /// </summary>
+    public static List<DetectedSpan> WithSession(DetectionContext ctx, IEnumerable<DetectedSpan> spans, EntityRegistry registry)
+    {
+        var merged = Resolve(spans.Concat(new SessionTermsDetector(registry).Detect(ctx)), ctx.Profile);
+        merged.AddRange(OrphanNumbers.Find(ctx, merged, registry));
+        merged.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return Propagate(ctx, merged);
+    }
+
     private List<DetectedSpan> WithOrphanNumbers(DetectionContext ctx, List<DetectedSpan> spans)
     {
         var orphans = OrphanNumbers.Find(ctx, spans, SessionRegistry);
@@ -171,8 +183,21 @@ public sealed class DetectionPipeline
     public static List<DetectedSpan> Resolve(IEnumerable<DetectedSpan> candidates, CompanyProfile? profile = null)
     {
         var exceptions = new HashSet<string>((profile?.Exceptions ?? []).Select(TextFold.Key));
-        var ordered = TechnicalTerms.Filter(candidates)
-            .Where(s => !exceptions.Contains(TextFold.Key(s.Text)))
+        var kept = TechnicalTerms.Filter(candidates).Where(s => !exceptions.Contains(TextFold.Key(s.Text))).ToList();
+
+        // A known name gives way when it sits inside something longer that will be replaced as a
+        // whole: a surname inside the full name that NER found ("Mendes" in "Carlos Eduardo Mendes"),
+        // or a name inside an e-mail address. Otherwise the rest of the name or of the address would stay.
+        var wholes = kept
+            .Where(o => o.Include && o.Action == SpanAction.Pseudonymize && (o.Type == EntityType.EMAIL || o.Type == EntityType.PESSOA && o.Detector is "ner" or "nomes"))
+            .ToList();
+        if (wholes.Count > 0)
+        {
+            kept.RemoveAll(s => s.Detector is "sessao" or "propagacao" or "perfil" && wholes.Any(o =>
+                o.Start <= s.Start && o.End >= s.End && o.Length > s.Length && (o.Type == EntityType.EMAIL || s.Type == EntityType.PESSOA)));
+        }
+
+        var ordered = kept
             .OrderBy(Priority)
             .ThenByDescending(s => s.Length)
             .ThenByDescending(s => s.Score)

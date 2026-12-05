@@ -142,6 +142,58 @@ anonymize.SetAction(async (r, ct) =>
     return exit;
 });
 
+// docanon anonymize-folder
+var folderArg = new Argument<string>("pasta") { Description = "Pasta de entrada." };
+var folderOutOpt = new Option<string?>("--saida") { Description = "Pasta de saída. Sem ela, a pasta de entrada ganha um sufixo." };
+var overwriteOpt = new Option<bool>("--sobrescrever") { Description = "Substitui arquivos que já existem na pasta de saída. Sem ela, o arquivo restaurado ganha \".restaurado\" no nome." };
+var anonymizeFolder = new Command("anonymize-folder", "Anonimiza todos os documentos de uma pasta numa segunda pasta com a mesma estrutura, para uma IA trabalhar nela.") { folderArg, folderOutOpt, sessionOpt, passwordOpt, profileOpt, noNer, noImages, diagramsOpt, rootOpt, llmOpt, llmVisionOpt, acceptLlmOpt };
+anonymizeFolder.SetAction(async (r, ct) =>
+{
+    using var engine = await MakeEngineAsync(r);
+    foreach (var w in engine.StartupWarnings) Console.Error.WriteLine("aviso: " + w);
+    var profile = LoadProfile(r);
+    var (session, _) = OpenSession(r, create: true);
+    session.ProfileId = profile?.Id;
+    string source = Path.GetFullPath(r.GetValue(folderArg)!);
+    string output = r.GetValue(folderOutOpt) ?? Path.TrimEndingDirectorySeparator(source) + "-anon";
+    var result = await new FolderWorkflow(engine).AnonymizeAsync(source, output, session, profile, !r.GetValue(noImages), m => Console.Error.WriteLine(m), ct);
+    foreach (var f in result.Files)
+    {
+        Console.WriteLine($"== {f.Original}: {f.Markers} marcadores, {f.Scaled} números escalados");
+        foreach (var w in f.Written) Console.WriteLine("  -> " + w);
+        foreach (var n in f.Notes) Console.WriteLine("  aviso: " + n);
+        foreach (var l in f.Leaks) Console.WriteLine("  VAZAMENTO: " + l);
+    }
+    foreach (var s in result.Skipped) Console.WriteLine($"não copiado (formato que o app não lê): {s}");
+    foreach (var (file, error) in result.Failed) Console.WriteLine($"FALHOU: {file}: {error}");
+    string saved = new SessionStore(r.GetValue(rootOpt)).Save(session, Key(r));
+    Console.WriteLine($"{result.Files.Count} arquivos anonimizados em {Path.GetFullPath(output)}; {result.Skipped.Count} não copiados; {result.Failed.Count} com falha.");
+    Console.WriteLine($"Sessão salva em {saved} ({session.Registry.Records.Count} entidades).");
+    if (result.HasLeaks) Console.WriteLine("A checagem de vazamento encontrou problemas. Revise antes de liberar a pasta para a IA.");
+    return result.HasLeaks ? 2 : result.Failed.Count > 0 ? 1 : 0;
+});
+
+// docanon reidentify-folder
+var reidentifyFolder = new Command("reidentify-folder", "Restaura os valores reais nos arquivos que a IA criou ou modificou numa pasta anonimizada por anonymize-folder.") { folderArg, folderOutOpt, overwriteOpt, sessionOpt, passwordOpt, rootOpt };
+reidentifyFolder.SetAction(async (r, ct) =>
+{
+    var (session, _) = OpenSession(r, create: false);
+    if (session.FolderFiles.Count == 0) Console.Error.WriteLine("aviso: esta sessão não anonimizou nenhuma pasta; todos os arquivos serão tratados como novos.");
+    string folder = Path.GetFullPath(r.GetValue(folderArg)!);
+    string output = r.GetValue(folderOutOpt) ?? Path.TrimEndingDirectorySeparator(folder) + "-restaurado";
+    var result = await FolderWorkflow.RestoreAsync(folder, output, session, r.GetValue(overwriteOpt), m => Console.Error.WriteLine(m), ct);
+    foreach (var f in result.Files)
+    {
+        Console.WriteLine($"{(f.Change == FolderChange.Created ? "novo" : "modificado")}: {f.Anonymized} -> {f.Restored} ({f.Markers} marcadores, {f.Quantities} números)");
+        if (f.UnknownMarkers.Count > 0) Console.WriteLine("  marcadores que a sessão não conhece: " + string.Join(", ", f.UnknownMarkers));
+        foreach (var n in f.Notes) Console.WriteLine("  aviso: " + n);
+    }
+    foreach (var d in result.Deleted) Console.WriteLine($"apagado pela IA: {d}");
+    foreach (var (file, error) in result.Failed) Console.WriteLine($"FALHOU: {file}: {error}");
+    Console.WriteLine($"{result.Files.Count} arquivos restaurados em {Path.GetFullPath(output)}; {result.Unchanged} sem alteração; {result.Deleted.Count} apagados; {result.Failed.Count} com falha.");
+    return result.HasUnknownMarkers ? 3 : result.Failed.Count > 0 ? 1 : 0;
+});
+
 // docanon reidentify
 var reidentify = new Command("reidentify", "Restaura os valores reais na resposta da IA.") { sessionOpt, passwordOpt, inOpt, outFileOpt, rootOpt };
 reidentify.SetAction(async (r, ct) =>
@@ -284,7 +336,7 @@ inspect.SetAction(r =>
     return 0;
 });
 
-var root = new RootCommand("DocAnon: anonimiza documentos localmente antes de enviá-los a modelos de IA na nuvem.") { extract, detect, anonymize, reidentify, sessions, profiles, importProfile, exportProfile, inspect, render, words };
+var root = new RootCommand("DocAnon: anonimiza documentos localmente antes de enviá-los a modelos de IA na nuvem.") { extract, detect, anonymize, anonymizeFolder, reidentify, reidentifyFolder, sessions, profiles, importProfile, exportProfile, inspect, render, words };
 // Expected failures (wrong password, missing file, invalid profile) print one line instead of a stack trace.
 var config = new InvocationConfiguration { EnableDefaultExceptionHandler = false };
 try

@@ -30,6 +30,9 @@ public partial class MainWindow : Window
         RestoreDropZone.AddHandler(DragDrop.DropEvent, OnRestoreDrop);
         RestoreDropZone.AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Copy);
         AddLogoButton.Click += OnAddLogo;
+        PickFolderSourceButton.Click += async (_, _) => await PickFolder("Pasta com os documentos reais", p => _vm!.FolderSource = p);
+        PickFolderAnonymizedButton.Click += async (_, _) => await PickFolder("Pasta em que a IA vai trabalhar", p => _vm!.FolderAnonymized = p);
+        PickFolderRestoredButton.Click += async (_, _) => await PickFolder("Pasta para os arquivos restaurados", p => _vm!.FolderRestored = p);
         ExportProfileButton.Click += OnExportProfile;
         ImportProfileButton.Click += OnImportProfile;
         PageCombo.SelectionChanged += (_, _) => ShowPage();
@@ -154,6 +157,13 @@ public partial class MainWindow : Window
         if (_vm is null) return;
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Pasta para o pacote anonimizado" });
         if (folders.FirstOrDefault()?.TryGetLocalPath() is { } folder) await _vm.SavePackageAsync(folder);
+    }
+
+    private async Task PickFolder(string title, Action<string> set)
+    {
+        if (_vm is null) return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
+        if (folders.FirstOrDefault()?.TryGetLocalPath() is { } folder) set(folder);
     }
 
     private async void OnAddLogo(object? sender, RoutedEventArgs e)

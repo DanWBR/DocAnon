@@ -30,7 +30,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Diagnostic mode: "--captura saida.png [--sessao rótulo] [--aba n] [arquivos...]" opens the files in
+    /// Diagnostic mode: "--captura saida.png [--sessao rótulo] [--aba n] [--pasta pasta [--restaurar]] [arquivos...]" opens the files in
     /// a new session, renders the window into a PNG with Avalonia itself and quits. It never reads the screen.
     /// </summary>
     private static async Task CaptureAsync(IClassicDesktopStyleApplicationLifetime desktop, Window window, MainViewModel vm, string[] args, string output)
@@ -46,6 +46,18 @@ public partial class App : Application
             vm.NewSessionLabel = Arg("--sessao", "captura");
             vm.NewSessionCommand.Execute(null);
             await vm.AddFilesCommand.ExecuteAsync(files);
+        }
+        string folder = Arg("--pasta", "");
+        if (folder.Length > 0)
+        {
+            if (!vm.HasSession)
+            {
+                vm.NewSessionLabel = Arg("--sessao", "captura");
+                vm.NewSessionCommand.Execute(null);
+            }
+            vm.FolderSource = folder;
+            await vm.AnonymizeFolderCommand.ExecuteAsync(null);
+            if (Array.IndexOf(args, "--restaurar") >= 0) await vm.RestoreFolderCommand.ExecuteAsync(null);
         }
         vm.SelectedTab = int.Parse(Arg("--aba", "0"));
         if (Array.IndexOf(args, "--exportar") >= 0 && vm.ExportCommand.CanExecute(null))

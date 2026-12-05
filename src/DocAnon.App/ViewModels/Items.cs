@@ -131,3 +131,10 @@ public sealed record RestoredView(string Found, string Restored, string Kind);
 
 /// <summary>A file of the AI restored on disk: its name, where the restored copy went and what changed.</summary>
 public sealed record RestoredFileView(string Name, string Output, string Detail);
+
+/// <summary>One file of the folder round trip, with what needs the user's attention in <see cref="Problem"/>.</summary>
+public sealed record FolderItemView(string Name, string Detail, string Problem)
+{
+    public bool HasDetail => Detail.Length > 0;
+    public bool HasProblem => Problem.Length > 0;
+}

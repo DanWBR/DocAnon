@@ -134,6 +134,20 @@ public class NameFormTests
     }
 
     [Fact]
+    public void KnownSurnameDoesNotCutTheFullNameNorAnEmail()
+    {
+        var reg = new EntityRegistry();
+        reg.GetOrCreate(EntityType.PESSOA, "Mendes");
+        const string text = "O engenheiro Carlos Eduardo Mendes responde em carlos.mendes@horizonte.example.";
+        var ctx = new DetectionContext(text);
+        var spans = new DetectionPipeline().Add(new SessionTermsDetector(reg)).Add(new PersonalDataDetector()).Run(ctx);
+        spans = DetectionPipeline.Resolve(spans.Append(Ner(text, "Carlos Eduardo Mendes", EntityType.PESSOA)));
+        string output = Anonymizer.Apply(text, spans, reg, ScaleFactors.Identity).Text;
+        Assert.Equal("O engenheiro [PESSOA_1] responde em [EMAIL_1].", output);
+        Assert.Equal("Carlos Eduardo Mendes", reg.FindByText(EntityType.PESSOA, "Mendes")!.Canonical);
+    }
+
+    [Fact]
     public void ProfileTermFollowsTheSameRules()
     {
         var profile = new CompanyProfile

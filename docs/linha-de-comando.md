@@ -22,6 +22,8 @@ Se você instalou o DocAnon com a opção de PATH, chame `docanon` de qualquer t
 | `detect` | lista os dados sensíveis encontrados, sem alterar nada |
 | `anonymize` | anonimiza os documentos e grava o texto, as imagens tarjadas e a sessão cifrada |
 | `reidentify` | restaura os valores reais na resposta da IA |
+| `anonymize-folder` | anonimiza todos os documentos de uma pasta numa segunda pasta com a mesma estrutura |
+| `reidentify-folder` | restaura os valores reais nos arquivos que a IA criou ou modificou na pasta anonimizada |
 | `sessions` | lista as sessões salvas |
 | `profiles` | lista os perfis de empresa salvos |
 | `import-profile` | grava um perfil em JSON ou uma cópia exportada como perfil cifrado, que o aplicativo passa a listar |
@@ -37,6 +39,8 @@ Se você instalou o DocAnon com a opção de PATH, chame `docanon` de qualquer t
 | `--senha <senha>` | todos que abrem cofres | senha do cofre; sem ela, o cofre usa a proteção do usuário do Windows |
 | `--perfil <arquivo>` | detect, anonymize | perfil de empresa, em JSON ou `.docprofile` |
 | `--saida <pasta>` | anonymize | pasta dos arquivos gerados; o padrão é `anonimizado` |
+| `--saida <pasta>` | anonymize-folder, reidentify-folder | pasta de saída; o padrão é a pasta de entrada com o sufixo `-anon` ou `-restaurado` |
+| `--sobrescrever` | reidentify-folder | substitui os arquivos que já existem na pasta de saída; sem ela, o arquivo restaurado ganha `.restaurado` no nome |
 | `--sem-imagens` | anonymize | exporta só o texto |
 | `--sem-ner` | detect, anonymize | não usa o modelo de reconhecimento de nomes |
 | `--diagramas auto\|todas\|nunca` | extract, detect, anonymize | quais páginas de PDF tratar como desenho |
@@ -97,13 +101,47 @@ Ver o conteúdo de uma sessão:
 docanon inspect --sessao estudo-tocha
 ```
 
+## Trabalhar numa pasta inteira
+
+Os comandos `anonymize-folder` e `reidentify-folder` servem para deixar uma IA trabalhar numa pasta de documentos, por exemplo um agente que lê os arquivos, edita alguns e cria outros.
+
+```powershell
+docanon anonymize-folder .\projeto --sessao cliente-x --perfil perfil.json
+# a IA trabalha em .\projeto-anon
+docanon reidentify-folder .\projeto-anon --sessao cliente-x
+# os arquivos novos e os modificados ficam em .\projeto-anon-restaurado
+```
+
+**Ida:** o `anonymize-folder` lê todos os arquivos da pasta e das subpastas e grava a pasta anonimizada com a mesma estrutura. Ele trabalha em dois passos. Primeiro detecta os dados sensíveis de todos os arquivos e depois anonimiza cada um, de modo que um nome encontrado só no último arquivo também é trocado no primeiro, e um número escalado num relatório também é escalado onde aparece sem unidade em outro arquivo.
+
+- DOCX, XLSX, PPTX, CSV, TXT e MD saem no mesmo formato e com o mesmo nome.
+- Um PDF sai como PDF só de imagens, com o texto anonimizado num arquivo `.pdf.md` ao lado.
+- Uma imagem sai como PNG tarjado, com o texto lido por OCR num arquivo `.png.md` ao lado.
+- Os outros formatos que o DocAnon lê (DWSIM, DXF, SVG) saem como um arquivo `.md` com o texto e, quando há desenho, as imagens `.pNN.png`.
+- Os nomes das pastas e dos arquivos passam pelos detectores de formato, pelo perfil e pelos valores da sessão. O modelo de NER não lê os nomes, então um nome de pessoa ou de projeto só é trocado no nome do arquivo se também aparecer no conteúdo de algum documento ou no perfil.
+- Os arquivos em formatos que o DocAnon não lê não são copiados, e o comando lista cada um.
+
+A sessão guarda, cifrados, o caminho original de cada arquivo gravado e o hash do conteúdo. A pasta anonimizada não recebe nenhum arquivo de controle.
+
+**Volta:** o `reidentify-folder` compara a pasta com o que a sessão gravou.
+
+- Um arquivo que não mudou é ignorado, porque o original já está na pasta de origem.
+- Um arquivo modificado é restaurado e gravado com o caminho e o nome originais.
+- Um arquivo novo é restaurado e gravado na pasta original correspondente. Os marcadores no nome do arquivo e das pastas novas também são restaurados.
+- Arquivos de texto em qualquer extensão (código, YAML, LaTeX) são restaurados como texto. Um arquivo binário em formato que o DocAnon não restaura é copiado como está.
+- O comando lista os arquivos que a IA apagou, pelo caminho original, e não apaga nada.
+
+A pasta de saída é separada da pasta de origem, para que você compare antes de substituir os originais. Se você apontar `--saida` para a pasta de origem, use `--sobrescrever` para substituir os arquivos modificados.
+
+Num arquivo modificado, cada marcador volta como a forma mais longa do nome que a sessão viu. Se o original dizia "Sr. Mendes" e a sessão conhece "Carlos Eduardo Mendes", o arquivo restaurado traz o nome completo nesse ponto.
+
 ## Códigos de saída
 
 | Código | Significado |
 |---|---|
 | 0 | tudo certo |
-| 2 | `anonymize` terminou, mas a checagem de vazamento encontrou valores reais na saída |
-| 3 | `reidentify` terminou, mas a resposta tinha marcadores que não existem na sessão |
+| 2 | `anonymize` ou `anonymize-folder` terminou, mas a checagem de vazamento encontrou valores reais na saída |
+| 3 | `reidentify` ou `reidentify-folder` terminou, mas havia marcadores que não existem na sessão |
 | 1 | o comando não pôde ser executado, por exemplo por senha errada ou arquivo inexistente; a mensagem de erro diz o motivo |
 
 Em scripts, trate o código 2 como um sinal para revisar a saída antes de enviá-la.

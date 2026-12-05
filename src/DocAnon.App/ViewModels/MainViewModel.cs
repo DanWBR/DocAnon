@@ -44,7 +44,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string status = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AddFilesCommand), nameof(AddPastedTextCommand), nameof(ExportCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddFilesCommand), nameof(AddPastedTextCommand), nameof(ExportCommand), nameof(AnonymizeFolderCommand), nameof(RestoreFolderCommand))]
     private bool isBusy;
 
     [ObservableProperty]
@@ -114,7 +114,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SessionTitle), nameof(HasSession))]
-    [NotifyCanExecuteChangedFor(nameof(AddFilesCommand), nameof(AddPastedTextCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddFilesCommand), nameof(AddPastedTextCommand), nameof(AnonymizeFolderCommand), nameof(RestoreFolderCommand))]
     private Session? session;
 
     public bool HasSession => Session is not null;

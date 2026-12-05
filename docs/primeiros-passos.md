@@ -16,7 +16,7 @@ Esta página mostra um uso completo do DocAnon: você anonimiza um relatório t�
 
 Antes do primeiro documento, vale a pena criar um perfil com os nomes sigilosos do cliente. O detector de nomes reconhece pessoas e empresas, mas ele não tem como saber que "Projeto Boreal" ou "Unidade de Hidrotratamento II" são nomes internos que precisam ser escondidos.
 
-1. Abra a aba **5. Configurações**.
+1. Abra a aba **6. Configurações**.
 2. Clique em **Novo perfil** e dê um nome a ele, por exemplo "Cliente X".
 3. Clique em **Adicionar termo** para cada nome sigiloso. Em cada linha, escreva o termo, escolha o tipo (Empresa, Cliente, Planta, Unidade, Projeto, Produto) e, se houver, escreva as variantes separadas por ponto e vírgula.
 4. Clique em **Salvar perfil**. O perfil é salvo cifrado.

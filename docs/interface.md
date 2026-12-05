@@ -10,7 +10,7 @@ nav_order: 4
 1. TOC
 {:toc}
 
-A janela tem três partes: a barra de sessão e perfil em cima, cinco abas no meio e a barra de status embaixo.
+A janela tem três partes: a barra de sessão e perfil em cima, seis abas no meio e a barra de status embaixo.
 
 ## Barra de sessão e perfil
 
@@ -114,7 +114,31 @@ Se a IA devolveu um arquivo, clique em **Restaurar arquivos...** e escolha um ou
 
 A reidentificação usa a sessão aberta. Por isso, abra a mesma sessão em que o documento foi anonimizado.
 
-## 5. Configurações
+## 5. Pasta
+
+Esta aba serve para deixar uma IA trabalhar numa pasta inteira de documentos, por exemplo um agente que lê os arquivos, edita alguns e cria outros. Ela faz o mesmo que os comandos `anonymize-folder` e `reidentify-folder` da [linha de comando](linha-de-comando.md#trabalhar-numa-pasta-inteira), e aquela página explica em detalhe o que é gravado para cada formato.
+
+1. Crie ou abra uma sessão e, se quiser, carregue um perfil de empresa.
+2. Em **Pasta original**, escolha a pasta com os documentos reais. O DocAnon sugere a **Pasta anonimizada** com o sufixo `-anon` e a **Pasta restaurada** com o sufixo `-restaurado`, e você pode trocar as duas.
+3. Clique em **Anonimizar a pasta**. O DocAnon lê todos os arquivos da pasta e das subpastas, detecta os dados sensíveis de todos eles e só depois grava as cópias. Por isso, se um nome aparece só no último arquivo, ele também é trocado no primeiro.
+4. Confira a lista **Resultado**. Os arquivos em que a checagem de vazamento encontrou algum ponto aparecem primeiro, com o motivo em vermelho. Os arquivos em formatos que o DocAnon não lê aparecem como não copiados.
+5. Aponte a IA para a pasta anonimizada e deixe que ela trabalhe.
+6. Quando a IA terminar, clique em **Restaurar o que mudou**. O DocAnon compara cada arquivo com o que ele gravou. Se o arquivo não mudou, ele fica de fora. Se o arquivo foi alterado ou criado pela IA, ele recebe os valores reais de volta e é gravado na pasta restaurada, com os nomes originais das subpastas.
+
+| Controle | O que faz |
+|---|---|
+| **Pasta original** | pasta com os documentos reais; o DocAnon só lê esta pasta |
+| **Pasta anonimizada** | pasta que recebe as cópias anonimizadas e em que a IA trabalha |
+| **Anonimizar a pasta** | anonimiza todos os documentos e salva na sessão o que foi gravado |
+| **Pasta restaurada** | pasta que recebe os arquivos criados ou alterados pela IA, com os valores reais |
+| **Substituir os arquivos que já existem na pasta restaurada** | se a caixa estiver desmarcada e o arquivo já existir, o restaurado ganha `.restaurado` no nome |
+| **Restaurar o que mudou** | restaura só os arquivos novos e os alterados |
+
+A revisão item a item da aba **2. Revisão** não se aplica a esta aba, porque a pasta é anonimizada com tudo o que os detectores e o perfil encontram. Se a checagem apontar um vazamento, acrescente o termo ao perfil e anonimize a pasta de novo.
+
+A restauração usa a sessão aberta, que guarda cifrados o caminho original e o hash de cada arquivo gravado. Por isso, abra a mesma sessão em que a pasta foi anonimizada.
+
+## 6. Configurações
 
 ### Perfil da empresa
 

@@ -257,8 +257,58 @@
         </Grid>
       </TabItem>
 
-      <!-- 5. Settings -->
-      <TabItem Header="5. Configurações">
+      <!-- 5. Folder round trip -->
+      <TabItem Header="5. Pasta">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="groupHeader" Text="Anonimizar uma pasta inteira" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="O DocAnon lê todos os documentos da pasta original e grava as cópias anonimizadas na pasta anonimizada, com as mesmas subpastas. Entregue à IA só a pasta anonimizada. Os nomes de arquivos e de pastas também são anonimizados, e os arquivos em formatos que o DocAnon não lê não são copiados." />
+            <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="6">
+              <TextBlock Text="Pasta original:" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Text="{Binding FolderSource}" VerticalAlignment="Center" PlaceholderText="pasta com os documentos reais" />
+              <Button Grid.Column="2" Classes="action" x:Name="PickFolderSourceButton" Content="Escolher..." VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="6">
+              <TextBlock Text="Pasta anonimizada:" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Text="{Binding FolderAnonymized}" VerticalAlignment="Center" PlaceholderText="pasta em que a IA vai trabalhar" />
+              <Button Grid.Column="2" Classes="action" x:Name="PickFolderAnonymizedButton" Content="Escolher..." VerticalAlignment="Center" />
+            </Grid>
+            <Button Content="Anonimizar a pasta" Command="{Binding AnonymizeFolderCommand}" Classes="primary" HorizontalAlignment="Left" />
+
+            <TextBlock Classes="groupHeader" Text="Restaurar o que a IA criou ou alterou" Margin="0,14,0,0" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Depois que a IA trabalhar na pasta anonimizada, o DocAnon compara cada arquivo com o que ele gravou. Só os arquivos novos e os alterados recebem os valores reais de volta e vão para a pasta restaurada, com os nomes originais das subpastas. Use a mesma sessão em que a pasta foi anonimizada." />
+            <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="6">
+              <TextBlock Text="Pasta restaurada:" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Text="{Binding FolderRestored}" VerticalAlignment="Center" PlaceholderText="pasta que recebe os arquivos com os valores reais" />
+              <Button Grid.Column="2" Classes="action" x:Name="PickFolderRestoredButton" Content="Escolher..." VerticalAlignment="Center" />
+            </Grid>
+            <CheckBox IsChecked="{Binding FolderOverwrite}" Content="Substituir os arquivos que já existem na pasta restaurada"
+                      ToolTip.Tip="Se a caixa estiver desmarcada e o arquivo já existir, o restaurado é gravado com &quot;.restaurado&quot; no nome." />
+            <Button Content="Restaurar o que mudou" Command="{Binding RestoreFolderCommand}" Classes="primary" HorizontalAlignment="Left" />
+          </StackPanel>
+
+          <DockPanel Grid.Column="1">
+            <TextBlock DockPanel.Dock="Top" Classes="groupHeader" Text="Resultado" />
+            <TextBlock DockPanel.Dock="Top" Text="{Binding FolderSummary}" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <ListBox ItemsSource="{Binding FolderItems}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:FolderItemView">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" IsVisible="{Binding HasDetail}" />
+                    <TextBlock Classes="leak" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding HasProblem}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Grid>
+      </TabItem>
+
+      <!-- 6. Settings -->
+      <TabItem Header="6. Configurações">
         <ScrollViewer>
           <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
             <StackPanel Spacing="8">
