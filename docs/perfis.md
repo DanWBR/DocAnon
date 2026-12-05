@@ -24,7 +24,7 @@ Cada termo tem um texto, um tipo e, se houver, variantes. Os tipos mais usados s
 | Projeto Boreal | Projeto | |
 | KT-955 Ultra | Catalisador | KT-955 |
 
-Os termos e as variantes são encontrados sem diferença entre maiúsculas e minúsculas e sem diferença de acentos, e sempre recebem um marcador. Quando dois termos se sobrepõem, o mais longo vence, de modo que "Refinaria Atlântica Sul" não é cortado em "Refinaria Atlântica".
+Os termos e as variantes são encontrados sem diferença entre maiúsculas e minúsculas e sem diferença de acentos, e sempre recebem um marcador. Se o termo for uma só palavra escrita com inicial maiúscula, como "Vale", ele só é encontrado onde também estiver com inicial maiúscula ou dentro de um endereço; escreva o termo em minúsculas se quiser que ele seja encontrado de qualquer jeito. Quando dois termos se sobrepõem, o mais longo vence, de modo que "Refinaria Atlântica Sul" não é cortado em "Refinaria Atlântica".
 
 Um termo também pode ser adicionado durante a revisão: selecione o trecho no texto, clique com o botão direito e escolha **Adicionar ao perfil da empresa como**.
 

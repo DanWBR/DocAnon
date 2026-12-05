@@ -15,22 +15,28 @@ public sealed class SessionTermsDetector(EntityRegistry registry) : IDetector
 
     public IEnumerable<DetectedSpan> Detect(DetectionContext context)
     {
-        var entries = registry.Records
-            .Where(r => r.Type != EntityType.VALOR)
-            .SelectMany(r => r.Variants.Select(v => (Variant: v.Trim(), Record: r)))
-            .Where(e => e.Variant.Length >= 3)
-            .OrderByDescending(e => e.Variant.Length)
-            .ToList();
-        foreach (var (variant, rec) in entries)
+        bool lineHyphens = NameForms.HasLineHyphens(context.Folded);
+        foreach (var rec in registry.Records.Where(r => r.Type != EntityType.VALOR))
         {
-            string folded = TextFold.FoldPreservingLength(variant);
-            string pattern = @"(?<![\p{L}\d])" + Regex.Escape(folded).Replace(@"\ ", @"\s+") + @"(?![\p{L}\d])";
-            foreach (Match m in Regex.Matches(context.Folded, pattern, RegexOptions.CultureInvariant))
+            // The variants are searched in every form of the name; an alias is already one of those forms.
+            var entries = rec.Variants.Select(v => (Text: v.Trim(), Derived: true)).Concat(rec.Aliases.Select(a => (Text: a.Trim(), Derived: false)));
+            foreach (var (text, derived) in entries)
             {
-                yield return new DetectedSpan(m.Index, m.Length, rec.Type, context.Text.Substring(m.Index, m.Length), Id, 1.0)
+                if (text.Length < 3) continue;
+                foreach (var form in NameForms.For(rec.Type, text, derived, lineHyphens))
                 {
-                    Note = $"já anonimizado na sessão como {rec.Token}",
-                };
+                    foreach (Match m in NameForms.Find(form, context.Text, context.Folded))
+                    {
+                        string surface = context.Text.Substring(m.Index, m.Length);
+                        bool surname = form.Kind == NameFormKind.Surname;
+                        yield return new DetectedSpan(m.Index, m.Length, rec.Type, surface, Id, 1.0)
+                        {
+                            Note = surname ? $"sobrenome de {rec.Token}, já anonimizado na sessão" : $"já anonimizado na sessão como {rec.Token}",
+                            EntityText = surname || registry.FindByText(rec.Type, surface) == rec ? null : text,
+                            Derived = surname,
+                        };
+                    }
+                }
             }
         }
     }

@@ -56,7 +56,7 @@ E-mail, telefone (Brasil e EUA), CEP formatado, placa Mercosul, IP, SSN, OAB e C
 
 ## Perfil da empresa
 
-Os termos do [perfil](perfis.md) são procurados sem diferença entre maiúsculas e minúsculas e sem diferença de acentos. Se o perfil tiver "Petroquímica Horizonte", o DocAnon também encontra "PETROQUIMICA HORIZONTE". As exceções do perfil nunca são marcadas, qualquer que seja o detector.
+Os termos do [perfil](perfis.md) são procurados sem diferença de acentos e, com a ressalva da palavra única descrita em [Propagação](#propagação), sem diferença entre maiúsculas e minúsculas. Se o perfil tiver "Petroquímica Horizonte", o DocAnon também encontra "PETROQUIMICA HORIZONTE". As exceções do perfil nunca são marcadas, qualquer que seja o detector.
 
 ## Tags de equipamentos e instrumentos
 
@@ -93,7 +93,18 @@ Dentro do mesmo nível, o trecho mais longo vence, e depois o de maior confianç
 
 Depois de resolver as sobreposições, o DocAnon procura no documento inteiro cada valor marcado para receber um marcador. Assim, se o NER reconheceu "Ana Beatriz Rocha" numa frase, as outras ocorrências do nome também são trocadas, mesmo onde o modelo não as reconheceu. Se uma ocorrência estiver coberta por um trecho desmarcado, como uma sigla com baixa confiança, a propagação substitui esse trecho.
 
-Um prenome sozinho só é propagado para ocorrências que começam com maiúscula e que não vêm depois de "São", "Santo" ou "Santa".
+Um prenome sozinho só é propagado para ocorrências que não vêm depois de "São", "Santo" ou "Santa".
+
+A busca aceita as outras formas de escrever o mesmo nome, e os termos do perfil e os valores já anonimizados na sessão são procurados do mesmo jeito:
+
+- **Separadores:** as palavras do nome podem estar separadas por espaços, por uma quebra de linha ou por um hífen, e os pontos de uma abreviação são opcionais. "Petroquímica Horizonte S.A." também é encontrada como "Petroquímica-Horizonte" e como "PETROQUIMICA HORIZONTE SA". Se o texto tiver palavras cortadas por um hífen no fim da linha, o nome também é encontrado com esse corte.
+- **Empresas:** o nome também é procurado sem o sufixo societário ("S.A.", "Ltda").
+- **Pessoas:** um nome com sobrenome também é procurado com os prenomes abreviados ou sem os nomes do meio ("A. B. Rocha", "Ana Rocha"), invertido ("ROCHA, A. B.") e só pelo sobrenome ("Rocha"), quando o sobrenome tem quatro letras ou mais. O sobrenome sozinho não é trocado quando faz parte de outro nome, como em "Marta Rocha" ou "Rocha Filho"; nesse caso, a checagem de vazamento aponta o trecho.
+- **Palavra única com maiúscula:** se o valor marcado é uma só palavra escrita com inicial maiúscula ("Vale", "Lima"), a busca só aceita ocorrências com inicial maiúscula, para que a palavra comum ("vale ressaltar") fique no texto. A ocorrência em minúsculas continua valendo dentro de um endereço, como em "www.vale.com".
+
+Quando um nome encontrado cobre trechos menores já marcados, como um nome que uma quebra de linha dividiu em dois, o nome inteiro substitui esses trechos. Se você desmarcar um trecho que veio da propagação, ele continua desmarcado nas buscas seguintes.
+
+A checagem de vazamento procura as mesmas formas no texto final e mostra o sobrenome sozinho com o motivo "sobrenome de [PESSOA_n]". Um sobrenome que estiver nas exceções do perfil não é apontado.
 
 ## Valores já anonimizados na sessão
 

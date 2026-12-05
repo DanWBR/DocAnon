@@ -38,6 +38,8 @@ public sealed partial class FirstNameDetector : IDetector
         "tony", "peter", "frank", "raymond", "jack", "dennis", "jerry", "tyler", "aaron", "henry", "douglas", "peter", "adam", "nathan", "zachary", "kyle", "walter", "harold", "jeremy", "ethan", "carl",
     }, StringComparer.Ordinal);
 
+    internal static bool IsFirstName(string folded) => Names.Contains(folded);
+
     [GeneratedRegex(@"(?<![\p{L}\d])(?<first>\p{L}{3,})(?<rest>(?:\s+(?:(?:de|da|do|dos|das|e)\s+)?(?:\p{Lu}\.?(?![\p{L}])|\p{Lu}[\p{L}'’]+)){0,4})")]
     private static partial Regex CandidateRx();
 

@@ -30,7 +30,7 @@ public static class Anonymizer
             .Where(s => s.Action == SpanAction.Pseudonymize && s.Type is EntityType.PESSOA or EntityType.EMPRESA or EntityType.CLIENTE or EntityType.FORNECEDOR)
             .OrderByDescending(s => s.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length)
             .ThenBy(s => s.Start);
-        foreach (var s in names) registry.GetOrCreate(s.Type, s.Text);
+        foreach (var s in names) registry.GetOrCreate(s.Type, s.EntityText ?? s.Text);
 
         var sb = new StringBuilder(text.Length);
         var applied = new List<AppliedReplacement>();
@@ -49,7 +49,9 @@ public static class Anonymizer
             }
             else
             {
-                replacement = registry.GetOrCreate(type, s.Text).Token;
+                var rec = registry.GetOrCreate(type, s.EntityText ?? s.Text);
+                if (s.EntityText is not null) registry.AddAlias(rec, s.Text);
+                replacement = rec.Token;
             }
             applied.Add(new AppliedReplacement(s.Start, s.Length, sb.Length, replacement.Length, s.Text, replacement, type, s.Action));
             sb.Append(replacement);

@@ -49,33 +49,44 @@ public sealed class DetectionPipeline
         UnifyTypes(spans);
         var extra = new List<DetectedSpan>();
         var removed = new HashSet<DetectedSpan>();
+        // A span that is itself another way of writing a name does not seed: the name it came from does.
         var seeds = spans
-            .Where(s => s.Include && s.Action == SpanAction.Pseudonymize && s.Text.Trim().Length >= 3)
+            .Where(s => s.Include && s.Action == SpanAction.Pseudonymize && s.EntityText is null && !s.Derived && s.Text.Trim().Length >= 3)
             .GroupBy(s => TextFold.Key(s.Text))
             .Select(g => g.First())
             .OrderByDescending(s => s.Length);
+        bool lineHyphens = NameForms.HasLineHyphens(ctx.Folded);
+        var found = new HashSet<(int, int)>();
         foreach (var seed in seeds)
         {
-            string folded = TextFold.FoldPreservingLength(seed.Text.Trim());
-            string pattern = @"(?<![\p{L}\d])" + System.Text.RegularExpressions.Regex.Escape(folded).Replace(@"\ ", @"\s+") + @"(?![\p{L}\d])";
-            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(ctx.Folded, pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            string seedKey = TextFold.Key(seed.Text);
+            foreach (var form in NameForms.For(seed.Type, seed.Text, derived: true, lineHyphens))
             {
-                // A single name ("Paulo") only spreads to capitalized occurrences that do not follow
-                // "São", "Santo" or "Santa", so "São Paulo" stays a place.
-                if (seed.Type == EntityType.PESSOA && !seed.Text.Trim().Contains(' '))
+                foreach (System.Text.RegularExpressions.Match m in NameForms.Find(form, ctx.Text, ctx.Folded))
                 {
-                    if (!char.IsUpper(ctx.Text[m.Index])) continue;
-                    string before = ctx.Folded[Math.Max(0, m.Index - 7)..m.Index];
-                    if (System.Text.RegularExpressions.Regex.IsMatch(before, @"(?:sao|santo|santa|s\.)\s+$")) continue;
+                    int start = m.Index, end = m.Index + m.Length;
+                    if (found.Contains((start, m.Length))) continue;
+                    var clashes = spans.Where(s => s.Start < end && start < s.End).ToList();
+                    if (clashes.Any(c => c.Detector == "manual" || c.Validated)) continue;
+                    // A propagated span is born checked, so an unchecked one was unchecked in review.
+                    if (clashes.Any(c => !c.Include && c.Detector == "propagacao")) continue;
+                    // An unchecked or kept span (a low-score NER hit, a generic tag) gives way to a known entity.
+                    // Checked spans give way only when the name covers them all, as in a name that a
+                    // line break split in two ("João Carlos" and "Silva").
+                    var active = clashes.Where(c => c.Include && c.Action != SpanAction.Keep).ToList();
+                    bool covers = form.Kind != NameFormKind.Surname && active.All(c => c.Start >= start && c.End <= end && c.Length < m.Length);
+                    if (active.Count > 0 && !covers) continue;
+                    foreach (var c in clashes) removed.Add(c);
+                    found.Add((start, m.Length));
+                    string surface = ctx.Text.Substring(start, m.Length);
+                    bool surname = form.Kind == NameFormKind.Surname;
+                    extra.Add(new DetectedSpan(start, m.Length, seed.Type, surface, "propagacao", seed.Score)
+                    {
+                        Note = surname ? $"sobrenome de {seed.Text.Trim()}" : "mesma entidade encontrada em outro ponto do documento",
+                        EntityText = surname || TextFold.Key(surface) == seedKey ? null : seed.Text.Trim(),
+                        Derived = surname,
+                    });
                 }
-                var clashes = spans.Where(s => s.Start < m.Index + m.Length && m.Index < s.End).ToList();
-                // An unchecked or kept span (a low-score NER hit, a generic tag) gives way to a known entity.
-                if (clashes.Any(c => c.Include && c.Action != SpanAction.Keep || c.Detector == "manual")) continue;
-                foreach (var c in clashes) removed.Add(c);
-                extra.Add(new DetectedSpan(m.Index, m.Length, seed.Type, ctx.Text.Substring(m.Index, m.Length), "propagacao", seed.Score)
-                {
-                    Note = "mesma entidade encontrada em outro ponto do documento",
-                });
             }
         }
         if (extra.Count == 0) return spans;
@@ -129,6 +140,7 @@ public sealed class DetectionPipeline
     {
         "manual" => 0,
         _ when s.Validated => 1,
+        _ when s.Derived => 6,
         "perfil" or "sessao" or "propagacao" => 2,
         "regex" => 3,
         "tag" => 4,

@@ -25,15 +25,23 @@ public static partial class LeakChecker
         var markers = MarkerRx().Matches(output).Select(m => (m.Index, End: m.Index + m.Length)).ToList();
         bool InsideMarker(int s, int e) => markers.Any(m => s < m.End && m.Index < e);
 
-        void Search(string needle, string reason, EntityType? type)
+        bool lineHyphens = NameForms.HasLineHyphens(folded);
+        var exceptions = new HashSet<string>((profile?.Exceptions ?? []).Select(TextFold.Key));
+
+        // The same forms that the detection searches: the name as written, without the company
+        // suffix, abbreviated, inverted and, with derived, the surname alone.
+        void Search(string needle, string reason, EntityType? type, bool derived = false, string? surnameReason = null)
         {
-            string f = TextFold.FoldPreservingLength(needle.Trim());
-            if (f.Length < 3) return;
-            string pattern = @"(?<![\p{L}\d])" + Regex.Escape(f).Replace(@"\ ", @"\s+") + @"(?![\p{L}\d])";
-            foreach (Match m in Regex.Matches(folded, pattern, RegexOptions.CultureInvariant))
+            if (needle.Trim().Length < 3) return;
+            foreach (var form in NameForms.For(type ?? EntityType.PERSONALIZADO, needle, derived, lineHyphens))
             {
-                if (InsideMarker(m.Index, m.Index + m.Length)) continue;
-                findings.Add(new LeakFinding(m.Index, m.Length, output.Substring(m.Index, m.Length), reason, type));
+                foreach (Match m in NameForms.Find(form, output, folded, strict: false))
+                {
+                    if (InsideMarker(m.Index, m.Index + m.Length)) continue;
+                    string surface = output.Substring(m.Index, m.Length);
+                    if (exceptions.Contains(TextFold.Key(surface))) continue;
+                    findings.Add(new LeakFinding(m.Index, m.Length, surface, form.Kind == NameFormKind.Surname ? surnameReason ?? reason : reason, type));
+                }
             }
         }
 
@@ -42,7 +50,7 @@ public static partial class LeakChecker
             if (rec.Type == EntityType.VALOR) continue;
             foreach (var v in rec.Variants)
             {
-                Search(v, $"valor real de {rec.Token}", rec.Type);
+                Search(v, $"valor real de {rec.Token}", rec.Type, derived: true, $"sobrenome de {rec.Token}");
                 // Identifiers may come back with other formatting, such as a CPF without dots.
                 if (EntityTypeInfo.IsNumericIdentifier(rec.Type))
                 {
@@ -50,6 +58,7 @@ public static partial class LeakChecker
                     if (digits.Length >= 6 && digits != v) Search(digits, $"valor real de {rec.Token} sem formatação", rec.Type);
                 }
             }
+            foreach (var a in rec.Aliases) Search(a, $"valor real de {rec.Token}", rec.Type);
         }
 
         if (profile is not null)

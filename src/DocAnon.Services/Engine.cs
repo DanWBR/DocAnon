@@ -94,7 +94,7 @@ public sealed class Engine : IDisposable
         if (Llm.HasTextModel) pkg.TextLeaks.AddRange(await Llm.AuditAsync(pkg.Anonymized.Text, ct));
         if (Llm.HasVisionModel)
         {
-            var originals = session.Registry.Records.Where(r => r.Type != EntityType.VALOR).SelectMany(r => r.Variants)
+            var originals = session.Registry.Records.Where(r => r.Type != EntityType.VALOR).SelectMany(r => r.AllTexts)
                 .Select(TextFold.Key).Where(v => v.Length >= 4).Distinct().ToList();
             foreach (var page in pkg.Pages)
             {
@@ -196,7 +196,7 @@ public sealed class Engine : IDisposable
             }
         }
         var originals = session.Registry.Records.Where(r => r.Type != EntityType.VALOR)
-            .SelectMany(r => r.Variants.Select(v => (v, r.Token)))
+            .SelectMany(r => r.AllTexts.Select(v => (v, r.Token)))
             .Concat(profile?.Terms.SelectMany(t => t.Aliases.Prepend(t.Text)).Select(t => (t, "[OCULTO]")) ?? [])
             .ToList();
         for (int i = 0; i < pkg.Pages.Count; i++)

@@ -40,6 +40,15 @@ public sealed class DetectedSpan
     /// <summary>Short explanation shown in the review list, such as "dígito verificador ok".</summary>
     public string? Note { get; set; }
 
+    /// <summary>
+    /// The name this span stands for, when the text is another way of writing it ("MEDEIROS, J. C."
+    /// for "João Carlos Medeiros"). The anonymizer takes the marker of this name.
+    /// </summary>
+    public string? EntityText { get; init; }
+
+    /// <summary>True for a surname found alone from a full name. It gives way to any detector that sees a longer name there.</summary>
+    public bool Derived { get; init; }
+
     public bool Overlaps(DetectedSpan other) => Start < other.End && other.Start < End;
 
     public bool Contains(int position) => position >= Start && position < End;

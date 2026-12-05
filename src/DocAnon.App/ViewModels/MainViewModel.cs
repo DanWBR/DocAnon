@@ -504,7 +504,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else
         {
             var type = s.Type == EntityType.QUANTIDADE ? EntityType.VALOR : s.Type;
-            g.Preview = Session.Registry.FindByText(type, s.Text)?.Token ?? $"[{type}_novo]";
+            g.Preview = Session.Registry.FindByText(type, s.EntityText ?? s.Text)?.Token ?? $"[{type}_novo]";
         }
     }
 

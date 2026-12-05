@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DocAnon.Core.Model;
 using DocAnon.Core.Text;
@@ -15,6 +16,16 @@ public sealed class EntityRecord
     public string Canonical { get; set; } = "";
 
     public List<string> Variants { get; set; } = [];
+
+    /// <summary>
+    /// Other ways the documents wrote this entity ("MEDEIROS, J. C.", a name broken by a hyphen).
+    /// They are searched like the variants, but they do not take part in linking names nor in
+    /// choosing the form that is restored.
+    /// </summary>
+    public List<string> Aliases { get; set; } = [];
+
+    [JsonIgnore]
+    public IEnumerable<string> AllTexts => Variants.Concat(Aliases);
 }
 
 /// <summary>
@@ -62,11 +73,13 @@ public sealed partial class EntityRegistry
     public string? OriginalOfScaled(ScaleDimension d, string scaledText) =>
         ScaledNumbers.GetValueOrDefault(ScaledKey(d, scaledText));
 
-    private static readonly HashSet<string> NameParticles = ["de", "da", "do", "dos", "das", "e", "van", "von", "del", "di", "du", "la", "le"];
-    private static readonly HashSet<string> Honorifics = ["sr", "sra", "srta", "dr", "dra", "prof", "profa", "eng", "mr", "mrs", "ms", "miss", "dr.", "sr.", "sra.", "eng.", "prof.", "mr.", "mrs.", "ms."];
+    internal static readonly HashSet<string> NameParticles = ["de", "da", "do", "dos", "das", "e", "van", "von", "del", "di", "du", "la", "le"];
+    internal static readonly HashSet<string> Honorifics = ["sr", "sra", "srta", "dr", "dra", "prof", "profa", "eng", "mr", "mrs", "ms", "miss", "dr.", "sr.", "sra.", "eng.", "prof.", "mr.", "mrs.", "ms."];
 
     [GeneratedRegex(@"[\s,]+(?:s\.?\s?a\.?|ltda\.?|me|epp|eireli|inc\.?|llc|ltd\.?|corp\.?|co\.?|gmbh|plc|ag|nv|bv|spa|s\.?a\.?s\.?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CompanySuffixRx();
+
+    internal static string StripCompanySuffix(string text) => CompanySuffixRx().Replace(text, "");
 
     private static bool IsOrgFamily(EntityType t) => t is EntityType.EMPRESA or EntityType.CLIENTE or EntityType.FORNECEDOR;
 
@@ -86,7 +99,7 @@ public sealed partial class EntityRegistry
         return Family(type) + ":" + k;
     }
 
-    private static List<string> NameTokens(string folded) =>
+    internal static List<string> NameTokens(string folded) =>
         folded.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(t => t.Trim('.', ','))
             .Where(t => t.Length > 0 && !Honorifics.Contains(t) && !Honorifics.Contains(t + "."))
@@ -130,6 +143,16 @@ public sealed partial class EntityRegistry
         _records.Add(rec);
         AddVariant(rec, text, key);
         return rec;
+    }
+
+    /// <summary>Records another way of writing <paramref name="rec"/>, so the same text finds it again.</summary>
+    public void AddAlias(EntityRecord rec, string text)
+    {
+        string t = text.Trim();
+        string key = NormalizeKey(rec.Type, t);
+        if (t.Length == 0 || _byKey.ContainsKey(key)) return;
+        rec.Aliases.Add(t);
+        _byKey[key] = rec;
     }
 
     private void AddVariant(EntityRecord rec, string text, string key)
@@ -196,6 +219,7 @@ public sealed partial class EntityRegistry
     {
         if (ReferenceEquals(into, from)) return;
         foreach (var v in from.Variants) AddVariant(into, v, NormalizeKey(from.Type, v));
+        into.Aliases.AddRange(from.Aliases.Where(a => !into.Aliases.Contains(a, StringComparer.Ordinal)));
         foreach (var kv in _byKey.Where(kv => ReferenceEquals(kv.Value, from)).ToList()) _byKey[kv.Key] = into;
         foreach (var kv in _byText.Where(kv => ReferenceEquals(kv.Value, from)).ToList()) _byText[kv.Key] = into;
         _records.Remove(from);
@@ -228,6 +252,7 @@ public sealed partial class EntityRegistry
                 _byKey[NormalizeKey(r.Type, v)] = r;
                 if (EntityTypeInfo.IsNamed(r.Type)) _byText.TryAdd(TextFold.Key(v), r);
             }
+            foreach (var a in r.Aliases) _byKey.TryAdd(NormalizeKey(r.Type, a), r);
         }
     }
 }
